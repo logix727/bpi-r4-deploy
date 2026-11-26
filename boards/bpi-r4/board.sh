@@ -37,6 +37,19 @@ board_packages() {
 }
 
 board_after_feeds() {
+	# Fork change: MediaTek's smp-mt76.sh (smp_util) creates an nft flowtable with
+	# "flags offload" at boot, on every net hotplug and on every Wi-Fi setup.
+	# Offloaded flows skip the qdisc, so SQM/cake shapes nothing. Drop the calls.
+	local f found=0
+	for f in $(find ../mtk-openwrt-feeds/feed/app/smp_util feeds package -path '*smp_util*' -name smp-mt76.sh 2>/dev/null); do
+		sed -i -E 's/^([[:space:]]*)(nftables|iptables)_flowoffload_enable .*/\1: # flow offload disabled (bypasses SQM)/' "$f"
+		if grep -qE '^[[:space:]]*(nftables|iptables)_flowoffload_enable ' "$f"; then
+			echo "smp-mt76.sh: flow offload calls still present in $f" >&2
+			return 1
+		fi
+		found=1
+	done
+	[ "$found" = 1 ] || { echo "smp-mt76.sh not found, cannot disable flow offload" >&2; return 1; }
 	return 0
 }
 
